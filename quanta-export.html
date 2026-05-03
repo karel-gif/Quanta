@@ -1,0 +1,761 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1"/>
+<meta name="theme-color" content="#FFFFFF"/>
+<meta name="apple-mobile-web-app-capable" content="yes"/>
+<meta name="apple-mobile-web-app-status-bar-style" content="default"/>
+<meta name="apple-mobile-web-app-title" content="Quanta"/>
+<title>Quanta</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;}
+:root{
+  --bg:#F7F7F5;--white:#FFFFFF;--sf2:#F3F2EF;--bd:#E5E3DC;--bd2:#D4D0C8;
+  --gold:#B8962E;--gold-bg:#FBF6E9;--gold-lt:#F0E4B8;
+  --tx:#0D0D0D;--tx2:#5A5750;--tx3:#9A9690;
+  --green:#1A7A4A;--green-bg:#EAF5EE;
+  --red:#C0392B;--red-bg:#FDECEA;
+  --amber:#B8620E;--amber-bg:#FEF3E2;
+  --blue:#1A5FA8;--blue-bg:#EBF2FB;
+  --inv:#6B46C1;--inv-bg:#F3EFFE;
+}
+html,body{height:100%;background:var(--bg);color:var(--tx);font-family:-apple-system,BlinkMacSystemFont,sans-serif;font-size:15px;}
+#app{height:100%;display:flex;flex-direction:column;max-width:480px;margin:0 auto;background:var(--bg);}
+input,select{background:var(--white);border:1px solid var(--bd2);color:var(--tx);border-radius:8px;padding:10px 12px;font-size:14px;width:100%;outline:none;font-family:inherit;-webkit-appearance:none;}
+input:focus,select:focus{border-color:var(--gold);box-shadow:0 0 0 3px var(--gold-lt);}
+input[type=range]{background:transparent;border:none;padding:4px 0;box-shadow:none;accent-color:var(--gold);}
+button{background:var(--white);border:1px solid var(--bd2);color:var(--tx);border-radius:8px;padding:10px 16px;font-size:13px;cursor:pointer;font-family:inherit;font-weight:500;}
+button:active{opacity:0.7;}
+button:disabled{opacity:0.35;cursor:default;}
+.bgold{background:var(--gold);color:#fff;border-color:var(--gold);font-weight:700;}
+.card{background:var(--white);border:1px solid var(--bd);border-radius:14px;padding:16px;}
+.slabel{font-size:10px;font-weight:700;color:var(--tx3);letter-spacing:.1em;text-transform:uppercase;margin-bottom:10px;}
+@keyframes pulse{0%,100%{opacity:.15}50%{opacity:.7}}
+@keyframes fadeup{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.development.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.development.min.js"></script>
+<script>
+var h = React.createElement;
+var useState = React.useState;
+var useEffect = React.useEffect;
+var useRef = React.useRef;
+var useCallback = React.useCallback;
+var SK = "quanta_v3";
+var AK = "quanta_apikey";
+
+function getKey(){ try{return localStorage.getItem(AK)||"";}catch(e){return "";} }
+function saveKey(k){ try{localStorage.setItem(AK,k);}catch(e){} }
+
+var DD = {
+  income:[{id:1,name:"Salary - The Hub",amount:151000,type:"Salary"}],
+  fixed:[
+    {id:2,name:"CEB, CWA, Telecom",amount:6000,category:"Utilities"},
+    {id:3,name:"Home loan 1",amount:30000,category:"Loan repayment"},
+    {id:4,name:"Home loan 2 + renovation",amount:39000,category:"Loan repayment"},
+    {id:5,name:"Sicom Housing Insurance",amount:3137,category:"Insurance"},
+    {id:6,name:"Car leasing",amount:8300,category:"Loan repayment"},
+    {id:7,name:"Pocket money - Karel",amount:5500,category:"Other"},
+    {id:8,name:"Gym",amount:1500,category:"Other"},
+    {id:9,name:"Lorette de Vacoas - Kaleb school",amount:7300,category:"Other"},
+    {id:10,name:"Netflix",amount:500,category:"Subscription"},
+    {id:11,name:"Kaleb school van",amount:2300,category:"Other"}
+  ],
+  variable:[
+    {id:12,name:"Clothing",amount:3000,category:"Clothing"},
+    {id:13,name:"Wife pocket money",amount:5000,category:"Lifestyle"},
+    {id:14,name:"Dining out",amount:5000,category:"Food & dining"}
+  ],
+  investments:[],
+  debts:[
+    {id:15,name:"Credit card",balance:45000,rate:22,monthly:7300},
+    {id:18,name:"Home loan 1",balance:4195181,rate:0,monthly:0},
+    {id:19,name:"Home loan 2 + renovation",balance:6653647,rate:0,monthly:0},
+    {id:21,name:"Car leasing",balance:308440,rate:0,monthly:0}
+  ],
+  assets:[
+    {id:101,name:"House 1 - Primary residence",value:4300000,type:"Property"},
+    {id:102,name:"House 2 - Under renovation",value:7000000,type:"Property"}
+  ],
+  portfolio:[],goals:[],snapshots:[],months:{},decisions:[]
+};
+
+function fmt(n){ return "Rs " + Math.round(n).toLocaleString(); }
+function fmtK(n){ return n>=1000000 ? "Rs "+(n/1000000).toFixed(2)+"M" : n>=1000 ? "Rs "+Math.round(n/1000)+"k" : fmt(n); }
+function nowKey(){ return new Date().toISOString().slice(0,7); }
+function mLabel(k){ var p=k.split("-"); return new Date(p[0],p[1]-1).toLocaleString("default",{month:"long",year:"numeric"}); }
+
+var C = {
+  income:"#1A7A4A", ibg:"#EAF5EE",
+  fixed:"#1A5FA8",  fbg:"#EBF2FB",
+  variable:"#B8620E",vbg:"#FEF3E2",
+  invest:"#6B46C1", nbg:"#F3EFFE",
+  debt:"#C0392B",   dbg:"#FDECEA",
+  surplus:"#1A7A4A",deficit:"#C0392B",gold:"#B8962E"
+};
+
+function calcS(data){
+  var ti=data.income.reduce(function(s,i){return s+Number(i.amount);},0);
+  var tf=data.fixed.reduce(function(s,i){return s+Number(i.amount);},0);
+  var tv=data.variable.reduce(function(s,i){return s+Number(i.amount);},0);
+  var tdr=data.debts.reduce(function(s,i){return s+Number(i.monthly||0);},0);
+  return {ti:ti,tf:tf,tv:tv,tdr:tdr,surplus:ti-tf-tv-tdr};
+}
+
+function ctx(data){
+  var s=calcS(data);
+  var td=data.debts.reduce(function(a,i){return a+Number(i.balance);},0);
+  var ta=data.assets.reduce(function(a,i){return a+Number(i.value);},0);
+  return "INCOME:"+JSON.stringify(data.income)+" TOTAL:Rs"+s.ti+"\n"
+    +"FIXED:"+JSON.stringify(data.fixed)+" TOTAL:Rs"+s.tf+"\n"
+    +"VARIABLE:"+JSON.stringify(data.variable)+" TOTAL:Rs"+s.tv+"\n"
+    +"DEBTS:"+JSON.stringify(data.debts)+" BAL:Rs"+td+"\n"
+    +"ASSETS:"+JSON.stringify(data.assets)+" TOTAL:Rs"+ta+"\n"
+    +"GOALS:"+JSON.stringify(data.goals)+"\n"
+    +"SURPLUS:Rs"+s.surplus;
+}
+
+function ask(c,msg){
+  var key=getKey();
+  if(!key) return Promise.resolve("No API key set. Go to More > Settings to add your Anthropic API key.");
+  return fetch("https://api.anthropic.com/v1/messages",{
+    method:"POST",headers:{"Content-Type":"application/json","x-api-key":key,"anthropic-version":"2023-06-01","anthropic-dangerous-direct-browser-access":"true"},
+    body:JSON.stringify({model:"claude-sonnet-4-20250514",max_tokens:1000,
+      system:"You are Quanta, sharp personal finance AI for Karel Louis, Mauritius. Currency MUR (Rs). Karel: 35, QS professional. Specific amounts only, no generic advice.\nData:\n"+c,
+      messages:[{role:"user",content:msg}]})
+  }).then(function(r){return r.json();}).then(function(d){
+    var b=d.content&&d.content.find(function(x){return x.type==="text";});
+    return b?b.text:(d.error?d.error.message:"No response.");
+  }).catch(function(e){return "Connection error: "+e.message;});
+}
+
+function makeMR(data,key){
+  var rows=[];
+  data.income.forEach(function(i){rows.push({id:"i"+i.id,name:i.name,budgeted:Number(i.amount),actual:Number(i.amount),type:"income",locked:false});});
+  rows.push({id:"iadd",name:"Additional revenue",budgeted:0,actual:0,type:"income",locked:false,extra:true});
+  data.fixed.forEach(function(f){rows.push({id:"f"+f.id,name:f.name,budgeted:Number(f.amount),actual:Number(f.amount),type:"fixed",locked:true});});
+  data.variable.forEach(function(v){rows.push({id:"v"+v.id,name:v.name,budgeted:Number(v.amount),actual:Number(v.amount),type:"variable",locked:false});});
+  data.debts.filter(function(d){return d.monthly>0;}).forEach(function(d){rows.push({id:"d"+d.id,name:d.name+" repayment",budgeted:Number(d.monthly),actual:Number(d.monthly),type:"debt",locked:true});});
+  return {key:key,rows:rows,closed:false};
+}
+
+// ── UI helpers ──────────────────────────────────────────────────────────────
+
+function Dots(){
+  return h("div",{style:{display:"flex",gap:5,padding:"8px 0",justifyContent:"center"}},
+    [0,1,2].map(function(i){return h("div",{key:i,style:{width:7,height:7,borderRadius:"50%",background:"var(--gold)",animation:"pulse 1.2s ease-in-out "+(i*0.2)+"s infinite"}});})
+  );
+}
+
+function AIBox(p){
+  if(!p.text&&!p.loading)return null;
+  return h("div",{style:{background:"var(--gold-bg)",border:"1px solid var(--gold-lt)",borderRadius:12,padding:"14px 16px",marginTop:16,animation:"fadeup .3s ease"}},
+    h("div",{style:{fontSize:10,fontWeight:700,color:"var(--gold)",letterSpacing:".1em",marginBottom:8}},"QUANTA"),
+    p.loading?h(Dots,null):h("div",{style:{fontSize:14,lineHeight:1.75,color:"var(--tx2)",whiteSpace:"pre-wrap"}},p.text)
+  );
+}
+
+function MC(p){
+  return h("div",{style:{background:p.bg||"var(--white)",border:"1px solid var(--bd)",borderRadius:12,padding:"13px 14px",cursor:p.onClick?"pointer":"default"},onClick:p.onClick||null},
+    h("div",{style:{fontSize:11,color:"var(--tx3)",marginBottom:5}},p.label,p.onClick&&h("span",{style:{color:"var(--gold)",marginLeft:3}}," \u2197")),
+    h("div",{style:{fontSize:18,fontWeight:700,color:p.color||"var(--tx)",fontVariantNumeric:"tabular-nums"}},p.value),
+    p.sub&&h("div",{style:{fontSize:11,color:"var(--tx3)",marginTop:3}},p.sub)
+  );
+}
+
+function Bar(p){
+  var w=p.total?Math.min(100,(p.amount/p.total)*100):0;
+  return h("div",{style:{marginBottom:12}},
+    h("div",{style:{display:"flex",justifyContent:"space-between",fontSize:13,marginBottom:5}},
+      h("span",{style:{color:"var(--tx2)"}},p.label),
+      h("span",{style:{fontWeight:600}},fmt(p.amount))
+    ),
+    h("div",{style:{height:4,background:"var(--sf2)",borderRadius:2}},
+      h("div",{style:{height:4,width:w+"%",background:p.color,borderRadius:2,transition:"width .4s"}})
+    )
+  );
+}
+
+function ListEd(p){
+  var _f=useState({}); var form=_f[0]; var setForm=_f[1];
+  var _e=useState(null); var ed=_e[0]; var setEd=_e[1];
+  function set(k,v){setForm(function(f){var n=Object.assign({},f);n[k]=v;return n;});}
+  function save(){
+    if(ed!==null){p.setItems(p.items.map(function(x,i){return i===ed?Object.assign({},form):x;}));setEd(null);}
+    else p.setItems(p.items.concat([Object.assign({},form,{id:Date.now()})]));
+    setForm({});
+  }
+  var ok=p.fields.every(function(f){return !f.req||(form[f.key]!==undefined&&form[f.key]!=="");});
+  return h("div",null,
+    h("div",{style:{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10,marginBottom:12}},
+      p.fields.map(function(f){
+        return h("div",{key:f.key,style:{gridColumn:f.full?"1/-1":"auto"}},
+          h("div",{style:{fontSize:11,fontWeight:600,color:"var(--tx3)",marginBottom:5,textTransform:"uppercase",letterSpacing:".05em"}},f.label),
+          f.type==="select"
+            ?h("select",{value:form[f.key]||"",onChange:function(e){set(f.key,e.target.value);}},
+                h("option",{value:""},"Select..."),
+                f.options.map(function(o){return h("option",{key:o,value:o},o);}))
+            :h("input",{type:f.type||"text",placeholder:f.ph||"",value:form[f.key]||"",onChange:function(e){set(f.key,e.target.value);}})
+        );
+      })
+    ),
+    h("button",{className:"bgold",onClick:save,disabled:!ok,style:{width:"100%",marginBottom:20,padding:"12px"}},ed!==null?"Update":p.add),
+    p.items.length===0&&h("div",{style:{textAlign:"center",padding:20,color:"var(--tx3)",fontSize:13}},"Nothing logged yet."),
+    p.items.map(function(item,i){
+      return h("div",{key:item.id||i,style:{background:"var(--white)",border:"1px solid var(--bd)",borderRadius:10,padding:"12px 14px",marginBottom:8,display:"flex",alignItems:"center",gap:10}},
+        h("div",{style:{flex:1}},
+          h("div",{style:{fontSize:14,fontWeight:600}},item.name||item.description),
+          h("div",{style:{fontSize:12,color:"var(--tx3)",marginTop:3}},
+            p.fields.filter(function(f){return f.key!=="name"&&f.key!=="description";}).map(function(f){return f.label+": "+(item[f.key]||"—");}).join("  ·  ")
+          )
+        ),
+        h("button",{onClick:function(){setForm(Object.assign({},item));setEd(i);},style:{fontSize:12,padding:"6px 12px"}},"Edit"),
+        h("button",{onClick:function(){p.setItems(p.items.filter(function(_,j){return j!==i;}));},style:{fontSize:12,padding:"6px 10px",color:"var(--red)",borderColor:"var(--red)"}},"\u2715")
+      );
+    })
+  );
+}
+
+// ── Splash ──────────────────────────────────────────────────────────────────
+
+function Splash(p){
+  useEffect(function(){var t=setTimeout(p.done,2200);return function(){clearTimeout(t);};},[]);
+  return h("div",{style:{flex:1,display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",gap:28,background:"var(--white)"}},
+    h("svg",{width:100,height:100,viewBox:"0 0 100 100"},
+      h("rect",{width:100,height:100,rx:24,fill:"#0D0D0D"}),
+      h("text",{x:50,y:70,textAnchor:"middle",fontSize:56,fontWeight:800,fontFamily:"-apple-system,sans-serif",fill:"#B8962E"},"Q")
+    ),
+    h("div",{style:{textAlign:"center"}},
+      h("div",{style:{fontSize:30,fontWeight:800,color:"var(--tx)",letterSpacing:3}},"QUANTA"),
+      h("div",{style:{fontSize:13,color:"var(--tx3)",marginTop:5}},"your financial intelligence layer")
+    ),
+    h(Dots,null)
+  );
+}
+
+// ── Dashboard ───────────────────────────────────────────────────────────────
+
+function Dashboard(p){
+  var _r=useState(""); var rec=_r[0]; var setRec=_r[1];
+  var _l=useState(false); var loading=_l[0]; var setLoading=_l[1];
+  var s=calcS(p.data);
+  var ti=s.ti,tf=s.tf,tv=s.tv,tdr=s.tdr,surplus=s.surplus;
+  var td=p.data.debts.reduce(function(a,i){return a+Number(i.balance);},0);
+  var ta=p.data.assets.reduce(function(a,i){return a+Number(i.value);},0);
+  var nw=ta-td;
+  var sr=ti?Math.round((surplus/ti)*100):0;
+  var lr=p.data.fixed.filter(function(f){return f.category==="Loan repayment";}).reduce(function(a,f){return a+Number(f.amount);},0);
+  var tdt=lr+tdr;
+  var sc=(function(){var r=ti?(surplus/ti)*100:0;var v=50;if(r>20)v+=15;else if(r>10)v+=8;else if(r<0)v-=20;if(td>ti*6)v-=15;else if(td>ti*3)v-=8;return Math.max(0,Math.min(100,v));})();
+  var scc=sc>=70?C.surplus:sc>=40?C.variable:C.deficit;
+  var scbg=sc>=70?C.ibg:sc>=40?C.vbg:C.dbg;
+  var mk=nowKey();
+  var cm=p.data.months&&p.data.months[mk];
+  var actS=null;
+  if(cm&&cm.rows){
+    var ai2=cm.rows.filter(function(r){return r.type==="income";}).reduce(function(a,r){return a+r.actual;},0);
+    var ae2=cm.rows.filter(function(r){return r.type!=="income";}).reduce(function(a,r){return a+r.actual;},0);
+    actS=ai2-ae2;
+  }
+  function getPri(){setLoading(true);ask(ctx(p.data),"Top-3 priority actions RIGHT NOW. Specific amounts only.").then(function(r){setRec(r);setLoading(false);});}
+  function snap(){p.save(Object.assign({},p.data,{snapshots:(p.data.snapshots||[]).concat([{month:mk,income:ti,expenses:tf+tv,surplus:surplus,netWorth:nw}])}));}
+  return h("div",{style:{flex:1,overflowY:"auto",padding:"16px 16px 24px"}},
+    h("div",{style:{background:scbg,border:"1px solid var(--bd)",borderRadius:16,padding:"16px 20px",marginBottom:16,display:"flex",alignItems:"center",justifyContent:"space-between"}},
+      h("div",{style:{display:"flex",alignItems:"center",gap:14}},
+        h("div",{style:{width:52,height:52,borderRadius:"50%",border:"2.5px solid "+scc,display:"flex",alignItems:"center",justifyContent:"center",background:"var(--white)"}},
+          h("span",{style:{fontSize:16,fontWeight:800,color:scc}},sc)
+        ),
+        h("div",null,
+          h("div",{style:{fontSize:15,fontWeight:700,color:scc}},sc>=70?"Good":sc>=40?"Needs attention":"At risk"),
+          h("div",{style:{fontSize:12,color:"var(--tx3)",marginTop:2}},"Financial health score")
+        )
+      ),
+      h("div",{style:{display:"flex",flexDirection:"column",gap:6,alignItems:"flex-end"}},
+        h("button",{onClick:snap,style:{fontSize:11,padding:"6px 10px",color:"var(--tx3)"}},"Snapshot"),
+        h("button",{className:"bgold",onClick:getPri,disabled:loading,style:{fontSize:12,padding:"7px 13px"}},loading?"...":"Priorities \u2197")
+      )
+    ),
+    actS!==null&&h("div",{onClick:function(){p.go("monthly");},style:{background:"var(--white)",border:"1px solid var(--bd)",borderRadius:14,padding:"14px 16px",marginBottom:16,cursor:"pointer",display:"flex",justifyContent:"space-between",alignItems:"center"}},
+      h("div",null,
+        h("div",{style:{fontSize:11,color:"var(--tx3)",marginBottom:4}},mLabel(mk)+" — actual surplus"),
+        h("div",{style:{fontSize:22,fontWeight:800,color:actS>=0?C.surplus:C.deficit,fontVariantNumeric:"tabular-nums"}},fmt(actS))
+      ),
+      h("div",{style:{color:"var(--gold)",fontSize:13,fontWeight:600}},"View \u2192")
+    ),
+    h("div",{style:{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10,marginBottom:16}},
+      h(MC,{label:"Income",value:fmt(ti),color:C.income,bg:C.ibg,onClick:function(){p.go("income");}}),
+      h(MC,{label:"Fixed expenses",value:fmt(tf),color:C.fixed,bg:C.fbg,onClick:function(){p.go("fixed");}}),
+      h(MC,{label:"Variable",value:fmt(tv),color:C.variable,bg:C.vbg,onClick:function(){p.go("variable");}}),
+      h(MC,{label:"Debt repayments",value:fmt(tdt),sub:"all loans + CC",color:C.debt,bg:C.dbg,onClick:function(){p.go("debts");}}),
+      h(MC,{label:"Net surplus",value:fmt(surplus),color:surplus>=0?C.surplus:C.deficit}),
+      h(MC,{label:"Savings rate",value:sr+"%",color:sr>=20?C.surplus:sr>=10?C.variable:C.deficit}),
+      h(MC,{label:"Net worth",value:fmtK(nw),color:nw>=0?C.surplus:C.deficit,onClick:function(){p.go("networth");}}),
+      h(MC,{label:"Total debt",value:fmtK(td),color:C.debt,onClick:function(){p.go("debts");}})
+    ),
+    h("div",{className:"card",style:{marginBottom:16}},
+      h("div",{className:"slabel"},"Income allocation"),
+      h(Bar,{label:"Fixed",amount:tf,total:ti,color:C.fixed}),
+      h(Bar,{label:"Variable",amount:tv,total:ti,color:C.variable}),
+      h(Bar,{label:"Debt repayments",amount:tdt,total:ti,color:C.debt}),
+      h(Bar,{label:"Surplus",amount:Math.max(0,surplus),total:ti,color:C.surplus})
+    ),
+    p.data.goals&&p.data.goals.length>0&&h("div",{className:"card",style:{marginBottom:16}},
+      h("div",{className:"slabel"},"Goals"),
+      p.data.goals.map(function(g,i){
+        var sv=Number(g.saved)||0,tgt=Number(g.target),pr=tgt?Math.min(100,(sv/tgt)*100):0;
+        return h("div",{key:g.id,style:{marginBottom:i<p.data.goals.length-1?12:0}},
+          h("div",{style:{display:"flex",justifyContent:"space-between",fontSize:13,marginBottom:5}},
+            h("span",{style:{color:"var(--tx2)",fontWeight:500}},g.name),
+            h("span",{style:{fontWeight:700,color:"var(--gold)"}},Math.round(pr)+"%")
+          ),
+          h("div",{style:{height:4,background:"var(--sf2)",borderRadius:2}},
+            h("div",{style:{height:4,width:pr+"%",background:"var(--gold)",borderRadius:2}})
+          )
+        );
+      })
+    ),
+    h(AIBox,{text:rec,loading:loading})
+  );
+}
+
+// ── Monthly ─────────────────────────────────────────────────────────────────
+
+function Monthly(p){
+  var mk=nowKey();
+  var months=p.data.months||{};
+  useEffect(function(){
+    if(!months[mk]){var r=makeMR(p.data,mk);var nm=Object.assign({},months);nm[mk]=r;p.save(Object.assign({},p.data,{months:nm}));}
+  },[]);
+  var _sel=useState(mk);   var sel=_sel[0];   var setSel=_sel[1];
+  var _ai=useState("");    var ai=_ai[0];     var setAi=_ai[1];
+  var _ld=useState(false); var ld=_ld[0];     var setLd=_ld[1];
+  var _sI=useState(false); var sI=_sI[0];     var setSI=_sI[1];
+  var _sE=useState(false); var sE=_sE[0];     var setSE=_sE[1];
+  var _en=useState("");    var eName=_en[0];   var setEN=_en[1];
+  var _ec=useState("");    var eCat=_ec[0];    var setEC=_ec[1];
+
+  var rec=months[sel];
+  if(!rec) return h("div",{style:{padding:16,color:"var(--tx3)"}},"Loading...");
+  var rows=rec.rows||[];
+  var iR=rows.filter(function(r){return r.type==="income";});
+  var eR=rows.filter(function(r){return r.type!=="income";});
+  var tbi=iR.reduce(function(s,r){return s+r.budgeted;},0);
+  var tai=iR.reduce(function(s,r){return s+r.actual;},0);
+  var tbe=eR.reduce(function(s,r){return s+r.budgeted;},0);
+  var tae=eR.reduce(function(s,r){return s+r.actual;},0);
+  var bs=tbi-tbe; var as2=tai-tae; var sv=as2-bs;
+
+  function saveR(nr){var nm=Object.assign({},months);nm[sel]=nr;p.save(Object.assign({},p.data,{months:nm}));}
+  function updA(id,val){if(rec.closed)return;saveR(Object.assign({},rec,{rows:rows.map(function(r){return r.id===id?Object.assign({},r,{actual:Number(val)||0}):r;})}));}
+  function togLock(id){saveR(Object.assign({},rec,{rows:rows.map(function(r){return r.id===id?Object.assign({},r,{locked:!r.locked,actual:!r.locked?r.actual:r.budgeted}):r;})}));}
+  function closeM(){if(!confirm("Close "+mLabel(sel)+"? Becomes read-only."))return;saveR(Object.assign({},rec,{closed:true}));}
+  function doAddI(){
+    if(!eName.trim())return;
+    saveR(Object.assign({},rec,{rows:rows.concat([{id:"ei"+Date.now(),name:eName.trim(),budgeted:0,actual:0,type:"income",locked:false,extra:true}])}));
+    setEN("");setSI(false);
+  }
+  function doAddE(){
+    if(!eName.trim())return;
+    var lbl=eName.trim()+(eCat.trim()?" - "+eCat.trim():"");
+    saveR(Object.assign({},rec,{rows:rows.concat([{id:"ee"+Date.now(),name:lbl,budgeted:0,actual:0,type:"variable",locked:false,extra:true}])}));
+    setEN("");setEC("");setSE(false);
+  }
+  function analyse(){
+    setLd(true);
+    var sm="Month:"+mLabel(sel)+" Income B:Rs"+tbi+" A:Rs"+tai+" Exp B:Rs"+tbe+" A:Rs"+tae+" Surplus:Rs"+as2+" vs Rs"+bs;
+    ask(ctx(p.data)+"\n"+sm,"Analyse budget vs actuals. Flag overspends, trends, give 2-3 actions.").then(function(r){setAi(r);setLd(false);});
+  }
+  function vc(b,a,t){var d=t==="income"?a-b:b-a;if(b===0)return C.income;if(d>=0)return C.surplus;return Math.abs(d/b)*100<=10?C.variable:C.deficit;}
+
+  var mkKeys=Object.keys(months).sort().reverse();
+  var tLbl={income:"Income",fixed:"Fixed expenses",variable:"Variable",debt:"Debt repayments"};
+  var tOrd=["income","fixed","variable","debt"];
+  var grouped=tOrd.map(function(t){return {type:t,rows:rows.filter(function(r){return r.type===t;})};}).filter(function(g){return g.rows.length>0;});
+
+  return h("div",{style:{flex:1,overflowY:"auto",padding:"16px 16px 24px"}},
+
+    h("div",{style:{display:"flex",gap:8,marginBottom:12,alignItems:"center",flexWrap:"wrap"}},
+      h("select",{value:sel,onChange:function(e){setSel(e.target.value);},style:{flex:1,fontWeight:600}},
+        mkKeys.map(function(k){return h("option",{key:k,value:k},mLabel(k)+(months[k]&&months[k].closed?" \u2713":""));})
+      ),
+      !rec.closed&&sel===mk&&h("button",{
+        onClick:function(){setSI(!sI);setSE(false);setEN("");},
+        style:{fontSize:12,padding:"9px 11px",whiteSpace:"nowrap",borderColor:sI?"var(--gold)":"var(--bd2)",background:sI?"var(--gold-bg)":"var(--white)"}
+      },"+ Income"),
+      !rec.closed&&sel===mk&&h("button",{
+        onClick:function(){setSE(!sE);setSI(false);setEN("");setEC("");},
+        style:{fontSize:12,padding:"9px 11px",whiteSpace:"nowrap",borderColor:sE?"var(--red)":"var(--bd2)",background:sE?"var(--red-bg)":"var(--white)"}
+      },"+ Expense"),
+      !rec.closed&&h("button",{onClick:closeM,style:{fontSize:12,padding:"9px 11px",color:"var(--tx3)"}},"Close")
+    ),
+
+    sI&&h("div",{style:{background:"var(--gold-bg)",border:"1px solid var(--gold-lt)",borderRadius:12,padding:14,marginBottom:12}},
+      h("div",{style:{fontSize:11,fontWeight:700,color:"var(--gold)",letterSpacing:".08em",marginBottom:10}},"EXTRA INCOME"),
+      h("input",{value:eName,onChange:function(e){setEN(e.target.value);},placeholder:"e.g. Montelakaz - May",style:{marginBottom:8}}),
+      h("div",{style:{display:"flex",gap:8}},
+        h("button",{onClick:doAddI,disabled:!eName.trim(),style:{flex:1,background:"var(--gold)",border:"1px solid var(--gold)",color:"#fff",borderRadius:8,padding:"10px",fontWeight:700,cursor:"pointer"}},"Add"),
+        h("button",{onClick:function(){setSI(false);setEN("");},style:{flex:1}},"Cancel")
+      )
+    ),
+
+    sE&&h("div",{style:{background:"var(--red-bg)",border:"1px solid #F5C6C2",borderRadius:12,padding:14,marginBottom:12}},
+      h("div",{style:{fontSize:11,fontWeight:700,color:"var(--red)",letterSpacing:".08em",marginBottom:10}},"EXTRA EXPENSE"),
+      h("input",{value:eName,onChange:function(e){setEN(e.target.value);},placeholder:"e.g. Car repair",style:{marginBottom:8}}),
+      h("input",{value:eCat,onChange:function(e){setEC(e.target.value);},placeholder:"Category (optional)",style:{marginBottom:8}}),
+      h("div",{style:{display:"flex",gap:8}},
+        h("button",{onClick:doAddE,disabled:!eName.trim(),style:{flex:1,background:"var(--red)",border:"1px solid var(--red)",color:"#fff",borderRadius:8,padding:"10px",fontWeight:700,cursor:"pointer"}},"Add"),
+        h("button",{onClick:function(){setSE(false);setEN("");setEC("");},style:{flex:1}},"Cancel")
+      )
+    ),
+
+    rec.closed&&h("div",{style:{background:"var(--sf2)",border:"1px solid var(--bd)",borderRadius:8,padding:"9px 14px",marginBottom:12,fontSize:12,color:"var(--tx3)"}},"This month is closed and read-only."),
+
+    h("div",{style:{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10,marginBottom:16}},
+      h(MC,{label:"Budget income",value:fmt(tbi),color:C.income}),
+      h(MC,{label:"Actual income",value:fmt(tai),color:tai>=tbi?C.surplus:C.deficit}),
+      h(MC,{label:"Budget expenses",value:fmt(tbe),color:C.fixed}),
+      h(MC,{label:"Actual expenses",value:fmt(tae),color:tae<=tbe?C.surplus:C.deficit}),
+      h(MC,{label:"Budget surplus",value:fmt(bs),color:"var(--tx2)"}),
+      h(MC,{label:"Actual surplus",value:fmt(as2),color:as2>=0?C.surplus:C.deficit})
+    ),
+
+    h("div",{style:{background:sv>=0?C.ibg:C.dbg,border:"1px solid var(--bd)",borderRadius:12,padding:"13px 16px",marginBottom:20,display:"flex",justifyContent:"space-between",alignItems:"center"}},
+      h("span",{style:{fontSize:14,fontWeight:600}},sv>=0?"Better than budget":"Below budget"),
+      h("span",{style:{fontSize:20,fontWeight:800,color:sv>=0?C.surplus:C.deficit,fontVariantNumeric:"tabular-nums"}},(sv>=0?"+":"")+fmt(sv))
+    ),
+
+    grouped.map(function(g){
+      return h("div",{key:g.type,style:{marginBottom:20}},
+        h("div",{className:"slabel"},tLbl[g.type]),
+        h("div",{style:{background:"var(--white)",border:"1px solid var(--bd)",borderRadius:12,overflow:"hidden"}},
+          h("div",{style:{display:"grid",gridTemplateColumns:"1fr 80px 90px",padding:"8px 14px",background:"var(--sf2)",borderBottom:"1px solid var(--bd)"}},
+            h("span",{style:{fontSize:11,fontWeight:700,color:"var(--tx3)",textTransform:"uppercase",letterSpacing:".05em"}},"Item"),
+            h("span",{style:{fontSize:11,fontWeight:700,color:"var(--tx3)",textAlign:"right",textTransform:"uppercase",letterSpacing:".05em"}},"Budget"),
+            h("span",{style:{fontSize:11,fontWeight:700,color:"var(--tx3)",textAlign:"right",textTransform:"uppercase",letterSpacing:".05em"}},"Actual")
+          ),
+          g.rows.map(function(row,i){
+            var vr=row.type==="income"?row.actual-row.budgeted:row.budgeted-row.actual;
+            var vc2=vc(row.budgeted,row.actual,row.type);
+            return h("div",{key:row.id,style:{display:"grid",gridTemplateColumns:"1fr 80px 90px",padding:"11px 14px",borderBottom:i<g.rows.length-1?"1px solid var(--bd)":"none",alignItems:"center"}},
+              h("div",null,
+                h("div",{style:{fontSize:13,fontWeight:600,marginBottom:3}},row.name),
+                h("div",{style:{display:"flex",gap:5,alignItems:"center",flexWrap:"wrap"}},
+                  row.budgeted>0&&row.locked&&!rec.closed&&h("span",{onClick:function(){togLock(row.id);},style:{fontSize:10,fontWeight:600,color:"var(--tx3)",background:"var(--sf2)",border:"1px solid var(--bd2)",borderRadius:20,padding:"1px 7px",cursor:"pointer"}},"locked"),
+                  row.budgeted>0&&!row.locked&&!row.extra&&!rec.closed&&h("span",{onClick:function(){togLock(row.id);},style:{fontSize:10,fontWeight:600,color:C.variable,background:C.vbg,border:"1px solid "+C.variable,borderRadius:20,padding:"1px 7px",cursor:"pointer"}},"unlocked"),
+                  row.extra&&h("span",{style:{fontSize:10,fontWeight:600,color:C.income,background:C.ibg,borderRadius:20,padding:"1px 7px"}},"extra"),
+                  row.extra&&!rec.closed&&h("span",{onClick:function(){saveR(Object.assign({},rec,{rows:rows.filter(function(r){return r.id!==row.id;})}));},style:{fontSize:10,fontWeight:600,color:C.debt,background:C.dbg,borderRadius:20,padding:"1px 7px",cursor:"pointer"}},"\u2715 remove"),
+                  row.budgeted>0&&h("span",{style:{fontSize:11,fontWeight:700,color:vc2}},(vr>=0?"+":"")+fmt(vr))
+                )
+              ),
+              h("div",{style:{textAlign:"right",fontSize:13,color:"var(--tx3)",fontVariantNumeric:"tabular-nums"}},row.budgeted>0?fmt(row.budgeted):"—"),
+              h("div",{style:{textAlign:"right"}},
+                rec.closed||row.locked
+                  ?h("span",{style:{fontSize:13,fontWeight:700,fontVariantNumeric:"tabular-nums"}},fmt(row.actual))
+                  :h("input",{type:"number",value:row.actual,onChange:function(e){updA(row.id,e.target.value);},style:{width:"100%",textAlign:"right",fontSize:13,fontWeight:700,padding:"6px 8px"}})
+              )
+            );
+          })
+        )
+      );
+    }),
+
+    h("button",{className:"bgold",onClick:analyse,disabled:ld,style:{width:"100%",marginBottom:12,padding:"13px"}},ld?"Analysing...":"Analyse this month \u2197"),
+    h(AIBox,{text:ai,loading:ld})
+  );
+}
+
+// ── Net Worth ───────────────────────────────────────────────────────────────
+
+function NetWorth(p){
+  var _a=useState(""); var ai=_a[0]; var setAi=_a[1];
+  var _l=useState(false); var ld=_l[0]; var setLd=_l[1];
+  var ta=p.data.assets.reduce(function(s,i){return s+Number(i.value);},0);
+  var tl=p.data.debts.reduce(function(s,i){return s+Number(i.balance);},0);
+  var nw=ta-tl;
+  function go(){setLd(true);ask(ctx(p.data),"Analyse my net worth for a 35yo professional in Mauritius. How to grow faster?").then(function(r){setAi(r);setLd(false);});}
+  return h("div",{style:{flex:1,overflowY:"auto",padding:"16px 16px 24px"}},
+    h("div",{style:{background:nw>=0?C.ibg:C.dbg,border:"1px solid var(--bd)",borderRadius:16,padding:20,marginBottom:16,textAlign:"center"}},
+      h("div",{style:{fontSize:12,color:"var(--tx3)",marginBottom:6}},"Net worth"),
+      h("div",{style:{fontSize:34,fontWeight:800,color:nw>=0?C.surplus:C.deficit,fontVariantNumeric:"tabular-nums"}},fmtK(nw))
+    ),
+    h("div",{style:{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10,marginBottom:20}},
+      h(MC,{label:"Total assets",value:fmtK(ta),color:C.income,bg:C.ibg}),
+      h(MC,{label:"Total liabilities",value:fmtK(tl),color:C.debt,bg:C.dbg}),
+      h(MC,{label:"Debt/asset ratio",value:ta?Math.round((tl/ta)*100)+"%":"—",color:tl/ta>0.7?C.deficit:tl/ta>0.4?C.variable:C.surplus}),
+      h(MC,{label:"Equity",value:fmtK(Math.max(0,ta-tl)),color:C.surplus})
+    ),
+    h("div",{className:"slabel"},"Assets"),
+    h(ListEd,{items:p.data.assets,setItems:function(items){p.save(Object.assign({},p.data,{assets:items}));},
+      fields:[{key:"name",label:"Name",req:true,full:true},{key:"value",label:"Value (Rs)",type:"number",req:true},{key:"type",label:"Type",type:"select",options:["Property","Vehicle","Savings","Business","Land","Other"]}],
+      add:"Add asset"}),
+    h("button",{className:"bgold",onClick:go,disabled:ld,style:{width:"100%",marginTop:20,padding:"13px"}},ld?"Analysing...":"Analyse net worth \u2197"),
+    h(AIBox,{text:ai,loading:ld})
+  );
+}
+
+// ── Goals ───────────────────────────────────────────────────────────────────
+
+function Goals(p){
+  var _f=useState({name:"",target:"",monthly:"",type:"Savings"}); var form=_f[0]; var setForm=_f[1];
+  var _a=useState(""); var ai=_a[0]; var setAi=_a[1];
+  var _l=useState(false); var ld=_l[0]; var setLd=_l[1];
+  var surplus=calcS(p.data).surplus;
+  function upd(k,v){setForm(function(f){var n=Object.assign({},f);n[k]=v;return n;});}
+  function add(){p.save(Object.assign({},p.data,{goals:p.data.goals.concat([Object.assign({},form,{id:Date.now(),target:Number(form.target),monthly:Number(form.monthly),saved:0})])}));setForm({name:"",target:"",monthly:"",type:"Savings"});}
+  function contrib(id,amt){p.save(Object.assign({},p.data,{goals:p.data.goals.map(function(g){return g.id===id?Object.assign({},g,{saved:(Number(g.saved)||0)+Number(amt)}):g;})}));}
+  function go(){setLd(true);ask(ctx(p.data),"Rs"+Math.round(surplus)+" surplus. Specific goal allocation plan.").then(function(r){setAi(r);setLd(false);});}
+  return h("div",{style:{flex:1,overflowY:"auto",padding:"16px 16px 24px"}},
+    h("div",{style:{background:surplus>=0?C.ibg:C.dbg,border:"1px solid var(--bd)",borderRadius:14,padding:16,marginBottom:20}},
+      h("div",{style:{fontSize:11,color:"var(--tx3)"}},"Available surplus"),
+      h("div",{style:{fontSize:26,fontWeight:800,color:surplus>=0?C.surplus:C.deficit,fontVariantNumeric:"tabular-nums"}},fmt(surplus),h("span",{style:{fontSize:13,fontWeight:400,color:"var(--tx3)"}},"/mo"))
+    ),
+    h("div",{style:{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10,marginBottom:12}},
+      h("div",{style:{gridColumn:"1/-1"}},h("div",{style:{fontSize:11,fontWeight:600,color:"var(--tx3)",marginBottom:5,textTransform:"uppercase",letterSpacing:".05em"}},"Goal name"),h("input",{value:form.name,onChange:function(e){upd("name",e.target.value);}})),
+      h("div",null,h("div",{style:{fontSize:11,fontWeight:600,color:"var(--tx3)",marginBottom:5,textTransform:"uppercase",letterSpacing:".05em"}},"Target (Rs)"),h("input",{type:"number",value:form.target,onChange:function(e){upd("target",e.target.value);}})),
+      h("div",null,h("div",{style:{fontSize:11,fontWeight:600,color:"var(--tx3)",marginBottom:5,textTransform:"uppercase",letterSpacing:".05em"}},"Monthly (Rs)"),h("input",{type:"number",value:form.monthly,onChange:function(e){upd("monthly",e.target.value);}})),
+      h("div",{style:{gridColumn:"1/-1"}},
+        h("div",{style:{fontSize:11,fontWeight:600,color:"var(--tx3)",marginBottom:5,textTransform:"uppercase",letterSpacing:".05em"}},"Type"),
+        h("select",{value:form.type,onChange:function(e){upd("type",e.target.value);}},
+          ["Savings","Emergency fund","Debt clearance","Investment","Property","Education","Retirement","Other"].map(function(o){return h("option",{key:o,value:o},o);})
+        )
+      )
+    ),
+    h("button",{className:"bgold",onClick:add,disabled:!form.name||!form.target||!form.monthly,style:{width:"100%",marginBottom:20,padding:"12px"}},"Add goal"),
+    p.data.goals.map(function(g){
+      var sv=Number(g.saved)||0,tgt=Number(g.target),mo=Number(g.monthly);
+      var pr=tgt?Math.min(100,(sv/tgt)*100):0;
+      var left=mo?Math.ceil(Math.max(0,tgt-sv)/mo):null;
+      return h("div",{key:g.id,className:"card",style:{marginBottom:12}},
+        h("div",{style:{display:"flex",justifyContent:"space-between",alignItems:"flex-start",marginBottom:10}},
+          h("div",null,h("div",{style:{fontSize:15,fontWeight:700}},g.name),h("div",{style:{fontSize:12,color:"var(--tx3)",marginTop:2}},g.type+" · "+fmt(mo)+"/mo")),
+          h("div",{style:{textAlign:"right"}},
+            h("div",{style:{fontSize:14,fontWeight:700,fontVariantNumeric:"tabular-nums"}},fmt(sv)+" / "+fmt(tgt)),
+            left&&h("div",{style:{fontSize:11,color:"var(--tx3)",marginTop:2}},left+" months left")
+          )
+        ),
+        h("div",{style:{height:6,background:"var(--sf2)",borderRadius:3,marginBottom:12}},
+          h("div",{style:{height:6,width:pr+"%",background:"var(--gold)",borderRadius:3}})
+        ),
+        h("div",{style:{display:"flex",gap:8,alignItems:"center"}},
+          h("input",{type:"number",placeholder:String(mo),style:{flex:1},id:"cg"+g.id}),
+          h("button",{onClick:function(){var el=document.getElementById("cg"+g.id);if(el&&el.value){contrib(g.id,el.value);el.value="";}},style:{padding:"9px 14px",fontWeight:600}},"Add"),
+          h("button",{onClick:function(){p.save(Object.assign({},p.data,{goals:p.data.goals.filter(function(x){return x.id!==g.id;})}));},style:{padding:"9px 10px",color:"var(--red)",borderColor:"var(--red)"}},"\u2715")
+        )
+      );
+    }),
+    h("button",{className:"bgold",onClick:go,disabled:ld,style:{width:"100%",marginTop:8,padding:"13px"}},ld?"Planning...":"Get AI goal allocation \u2197"),
+    h(AIBox,{text:ai,loading:ld})
+  );
+}
+
+// ── Simulator ───────────────────────────────────────────────────────────────
+
+function Simulator(p){
+  var surplus=calcS(p.data).surplus;
+  var _ex=useState(0); var ex=_ex[0]; var setEx=_ex[1];
+  var _rf=useState(0); var rf=_rf[0]; var setRf=_rf[1];
+  var _rv=useState(0); var rv=_rv[0]; var setRv=_rv[1];
+  var _iv=useState(0); var iv=_iv[0]; var setIv=_iv[1];
+  var _yr=useState(10); var yr=_yr[0]; var setYr=_yr[1];
+  var _rt=useState(8); var rt=_rt[0]; var setRt=_rt[1];
+  var _ai=useState(""); var ai=_ai[0]; var setAi=_ai[1];
+  var _ld=useState(false); var ld=_ld[0]; var setLd=_ld[1];
+  var ns=surplus+Number(ex)-Number(rf)-Number(rv);
+  var mi=Number(iv)||Math.max(0,ns);
+  var r=rt/100/12;
+  var fv=r>0?mi*((Math.pow(1+r,yr*12)-1)/r):mi*yr*12;
+  function go(){setLd(true);ask(ctx(p.data),"Scenario: +Rs"+ex+"/mo, invest Rs"+mi+"/mo at "+rt+"% for "+yr+"y. New surplus Rs"+Math.round(ns)+". Projected Rs"+Math.round(fv).toLocaleString()+". Realistic?").then(function(r2){setAi(r2);setLd(false);});}
+  var sliders=[
+    {label:"Extra income (Rs)",val:ex,set:setEx,max:100000,color:C.income},
+    {label:"Reduce fixed (Rs)",val:rf,set:setRf,max:50000,color:C.fixed},
+    {label:"Reduce variable (Rs)",val:rv,set:setRv,max:20000,color:C.variable},
+    {label:"Monthly investment (Rs)",val:iv,set:setIv,max:100000,color:C.invest}
+  ];
+  return h("div",{style:{flex:1,overflowY:"auto",padding:"16px 16px 24px"}},
+    h("div",{className:"card",style:{marginBottom:16}},
+      sliders.map(function(s){
+        return h("div",{key:s.label,style:{marginBottom:18}},
+          h("div",{style:{display:"flex",justifyContent:"space-between",fontSize:13,marginBottom:6}},h("span",{style:{color:"var(--tx2)",fontWeight:500}},s.label),h("span",{style:{fontWeight:700,color:s.color,fontVariantNumeric:"tabular-nums"}},fmt(s.val))),
+          h("input",{type:"range",min:0,max:s.max,step:1000,value:s.val,onChange:function(e){s.set(Number(e.target.value));},style:{width:"100%"}})
+        );
+      }),
+      h("div",{style:{display:"grid",gridTemplateColumns:"1fr 1fr",gap:16}},
+        h("div",null,h("div",{style:{fontSize:13,color:"var(--tx2)",fontWeight:500,marginBottom:6}},"Horizon: "+yr+"y"),h("input",{type:"range",min:1,max:30,value:yr,onChange:function(e){setYr(Number(e.target.value));},style:{width:"100%"}})),
+        h("div",null,h("div",{style:{fontSize:13,color:"var(--tx2)",fontWeight:500,marginBottom:6}},"Return: "+rt+"%"),h("input",{type:"range",min:1,max:20,step:0.5,value:rt,onChange:function(e){setRt(Number(e.target.value));},style:{width:"100%"}}))
+      )
+    ),
+    h("div",{style:{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10,marginBottom:16}},
+      h(MC,{label:"Current surplus",value:fmt(surplus),color:surplus>=0?C.surplus:C.deficit}),
+      h(MC,{label:"Simulated surplus",value:fmt(ns),color:ns>=0?C.surplus:C.deficit}),
+      h(MC,{label:"Monthly invested",value:fmt(mi),color:C.invest,bg:C.nbg}),
+      h(MC,{label:"Value in "+yr+"y",value:"Rs "+Math.round(fv/1000)+"k",sub:rt+"% p.a.",color:C.invest,bg:C.nbg})
+    ),
+    h("button",{className:"bgold",onClick:go,disabled:ld,style:{width:"100%",padding:"13px"}},ld?"Analysing...":"Is this realistic? \u2197"),
+    h(AIBox,{text:ai,loading:ld})
+  );
+}
+
+// ── AI Chat ─────────────────────────────────────────────────────────────────
+
+function AIChat(p){
+  var _m=useState([]); var msgs=_m[0]; var setMsgs=_m[1];
+  var _i=useState(""); var inp=_i[0]; var setInp=_i[1];
+  var _l=useState(false); var ld=_l[0]; var setLd=_l[1];
+  var bot=useRef(null);
+  useEffect(function(){if(bot.current)bot.current.scrollIntoView({behavior:"smooth"});},[msgs,ld]);
+  function send(msg){
+    if(!msg.trim())return;
+    setMsgs(function(m){return m.concat([{role:"user",text:msg}]);});
+    setInp("");setLd(true);
+    ask(ctx(p.data),msg).then(function(r){setMsgs(function(m){return m.concat([{role:"ai",text:r}]);});setLd(false);});
+  }
+  var prompts=["Analyse my full financial picture","How to allocate my surplus?","Best investments in Mauritius?","Audit my past decisions","How to grow net worth fastest?","NPF and tax optimisation tips"];
+  return h("div",{style:{flex:1,display:"flex",flexDirection:"column",overflow:"hidden"}},
+    h("div",{style:{flex:1,overflowY:"auto",padding:16,display:"flex",flexDirection:"column",gap:10}},
+      msgs.length===0&&h("div",null,
+        h("div",{style:{fontSize:12,color:"var(--tx3)",marginBottom:12,fontWeight:700,textTransform:"uppercase",letterSpacing:".05em"}},"Quick prompts"),
+        prompts.map(function(pp){return h("button",{key:pp,onClick:function(){send(pp);},style:{display:"block",width:"100%",textAlign:"left",marginBottom:8,padding:"12px 14px",fontSize:13,fontWeight:500}},pp+" \u2197");})
+      ),
+      msgs.map(function(m,i){
+        return h("div",{key:i,style:{display:"flex",justifyContent:m.role==="user"?"flex-end":"flex-start",animation:"fadeup .2s ease"}},
+          h("div",{style:{maxWidth:"82%",background:m.role==="user"?"#0D0D0D":"var(--white)",color:m.role==="user"?"#FFFFFF":"var(--tx)",border:m.role==="user"?"none":"1px solid var(--bd)",borderRadius:14,padding:"11px 15px",fontSize:14,lineHeight:1.7,whiteSpace:"pre-wrap"}},m.text)
+        );
+      }),
+      ld&&h(Dots,null),
+      h("div",{ref:bot})
+    ),
+    h("div",{style:{padding:"10px 16px 16px",borderTop:"1px solid var(--bd)",display:"flex",gap:8,background:"var(--white)",flexShrink:0}},
+      h("input",{value:inp,onChange:function(e){setInp(e.target.value);},onKeyDown:function(e){if(e.key==="Enter")send(inp);},placeholder:"Ask Quanta...",style:{flex:1}}),
+      h("button",{className:"bgold",onClick:function(){send(inp);},disabled:ld||!inp.trim(),style:{padding:"10px 16px",flexShrink:0,fontWeight:700}},"\u2197")
+    )
+  );
+}
+
+// ── More Menu ───────────────────────────────────────────────────────────────
+
+function More(p){
+  var items=[
+    {id:"income",label:"Income",sub:"Salary and other sources"},
+    {id:"fixed",label:"Fixed Expenses",sub:"Loans, insurance, subscriptions"},
+    {id:"variable",label:"Variable Expenses",sub:"Lifestyle spending"},
+    {id:"debts",label:"Debts",sub:"Outstanding balances"},
+    {id:"networth",label:"Net Worth",sub:"Assets minus liabilities"},
+    {id:"goals",label:"Goals",sub:"Savings targets"},
+    {id:"simulator",label:"Simulator",sub:"What-if scenarios"},
+    {id:"decisions",label:"Decision Log",sub:"Past financial decisions"},
+    {id:"settings",label:"Settings",sub:"API key and preferences"}
+  ];
+  return h("div",{style:{flex:1,overflowY:"auto",padding:"16px 16px 24px"}},
+    h("div",{className:"card",style:{padding:0,overflow:"hidden"}},
+      items.map(function(s,i){
+        return h("div",{key:s.id,onClick:function(){p.go(s.id);},style:{display:"flex",justifyContent:"space-between",alignItems:"center",padding:"15px 16px",borderBottom:i<items.length-1?"1px solid var(--bd)":"none",cursor:"pointer",background:"var(--white)"}},
+          h("div",null,
+            h("div",{style:{fontSize:15,fontWeight:600}},s.label),
+            h("div",{style:{fontSize:12,color:"var(--tx3)",marginTop:2}},s.sub)
+          ),
+          h("span",{style:{color:"var(--gold)",fontSize:20}},"\u203a")
+        );
+      })
+    )
+  );
+}
+
+// ── Settings ────────────────────────────────────────────────────────────────
+
+function Settings(){
+  var _k=useState(getKey()); var key=_k[0]; var setKey=_k[1];
+  var _s=useState(""); var status=_s[0]; var setStatus=_s[1];
+  function save(){saveKey(key.trim());setStatus("Saved!");}
+  function clear(){saveKey("");setKey("");setStatus("Cleared.");}
+  return h("div",{style:{flex:1,overflowY:"auto",padding:"16px 16px 24px"}},
+    h("div",{className:"card",style:{marginBottom:20}},
+      h("div",{className:"slabel"},"Anthropic API Key"),
+      h("div",{style:{fontSize:13,color:"var(--tx2)",marginBottom:12,lineHeight:1.6}},
+        "Required for all AI features. Get your key at ",
+        h("span",{style:{color:"var(--gold)",fontWeight:600}},"console.anthropic.com"),
+        ". Your key is stored only on this device."
+      ),
+      h("input",{type:"password",value:key,onChange:function(e){setKey(e.target.value);},placeholder:"sk-ant-...",style:{marginBottom:10}}),
+      h("div",{style:{display:"flex",gap:8}},
+        h("button",{className:"bgold",onClick:save,disabled:!key.trim(),style:{flex:1}},"Save key"),
+        h("button",{onClick:clear,style:{flex:1,color:"var(--red)",borderColor:"var(--red)"}},"Clear")
+      ),
+      status&&h("div",{style:{marginTop:10,fontSize:13,color:C.surplus,fontWeight:600}},status)
+    ),
+    h("div",{className:"card"},
+      h("div",{className:"slabel"},"How to get an API key"),
+      h("div",{style:{fontSize:13,color:"var(--tx2)",lineHeight:1.8}},
+        "1. Go to console.anthropic.com\n2. Sign up or log in\n3. Click API Keys > Create Key\n4. Copy and paste it above\n\nCost: ~Rs 2-5 per month for typical usage."
+      )
+    )
+  );
+}
+
+var NAV=[{id:"dashboard",label:"Dashboard"},{id:"monthly",label:"Monthly"},{id:"chat",label:"AI Chat"},{id:"more",label:"More"}];
+var TITLES={dashboard:"Quanta",monthly:"Monthly Budget",income:"Income",fixed:"Fixed Expenses",variable:"Variable Expenses",debts:"Debts",networth:"Net Worth",goals:"Goals",simulator:"Simulator",decisions:"Decisions",chat:"AI Chat",more:"More",settings:"Settings"};
+
+function App(){
+  var _sp=useState(true); var sp=_sp[0]; var setSp=_sp[1];
+  var _d=useState(DD); var data=_d[0]; var setData=_d[1];
+  var _sc=useState("dashboard"); var sc=_sc[0]; var setSc=_sc[1];
+  var _nt=useState("dashboard"); var nt=_nt[0]; var setNt=_nt[1];
+
+  useEffect(function(){
+    try{var s=localStorage.getItem(SK);if(s)setData(JSON.parse(s));}catch(e){}
+  },[]);
+
+  function save(d){setData(d);try{localStorage.setItem(SK,JSON.stringify(d));}catch(e){}}
+  function go(id){setSc(id);if(["dashboard","monthly","chat","more"].indexOf(id)>=0)setNt(id);}
+  var isMain=["dashboard","monthly","chat","more"].indexOf(sc)>=0;
+
+  function sec(key){return function(items){var nd=Object.assign({},data);nd[key]=items;save(nd);};}
+
+  function renderScreen(){
+    if(sc==="dashboard") return h(Dashboard,{data:data,save:save,go:go});
+    if(sc==="monthly")   return h(Monthly,{data:data,save:save});
+    if(sc==="chat")      return h(AIChat,{data:data});
+    if(sc==="more")      return h(More,{go:go});
+    if(sc==="networth")  return h(NetWorth,{data:data,save:save});
+    if(sc==="goals")     return h(Goals,{data:data,save:save});
+    if(sc==="simulator") return h(Simulator,{data:data});
+    if(sc==="income")    return h("div",{style:{flex:1,overflowY:"auto",padding:16}},h(ListEd,{items:data.income,setItems:sec("income"),fields:[{key:"name",label:"Source",req:true,full:true},{key:"amount",label:"Amount (Rs)",type:"number",req:true},{key:"type",label:"Type",type:"select",options:["Salary","Consultancy","Rental","Dividend","Other"]}],add:"Add income"}));
+    if(sc==="fixed")     return h("div",{style:{flex:1,overflowY:"auto",padding:16}},h(ListEd,{items:data.fixed,setItems:sec("fixed"),fields:[{key:"name",label:"Name",req:true,full:true},{key:"amount",label:"Amount (Rs)",type:"number",req:true},{key:"day",label:"Day of month",type:"number"},{key:"category",label:"Category",type:"select",options:["Rent/Mortgage","Loan repayment","Insurance","Utilities","Subscription","Other"]}],add:"Add fixed expense"}));
+    if(sc==="variable")  return h("div",{style:{flex:1,overflowY:"auto",padding:16}},h(ListEd,{items:data.variable,setItems:sec("variable"),fields:[{key:"name",label:"Name",req:true,full:true},{key:"amount",label:"Avg monthly (Rs)",type:"number",req:true},{key:"category",label:"Category",type:"select",options:["Food & dining","Transport","Entertainment","Clothing","Health","Lifestyle","Other"]}],add:"Add variable expense"}));
+    if(sc==="debts")     return h("div",{style:{flex:1,overflowY:"auto",padding:16}},h(ListEd,{items:data.debts,setItems:sec("debts"),fields:[{key:"name",label:"Name",req:true,full:true},{key:"balance",label:"Balance (Rs)",type:"number",req:true},{key:"rate",label:"Rate (%)",type:"number"},{key:"monthly",label:"Monthly (Rs)",type:"number",req:true}],add:"Add debt"}));
+    if(sc==="decisions") return h("div",{style:{flex:1,overflowY:"auto",padding:16}},h(ListEd,{items:data.decisions,setItems:sec("decisions"),fields:[{key:"description",label:"Decision",req:true,full:true},{key:"date",label:"When",ph:"Jan 2024"},{key:"outcome",label:"Outcome",type:"select",options:["Working well","Neutral","Regret it","Too early to tell"]}],add:"Log decision"}));
+    if(sc==="settings")  return h(Settings,null);
+    return h(Dashboard,{data:data,save:save,go:go});
+  }
+
+  if(sp) return h(Splash,{done:function(){setSp(false);}});
+
+  return h("div",{id:"app"},
+    h("div",{style:{display:"flex",alignItems:"center",padding:"12px 16px",borderBottom:"1px solid var(--bd)",background:"var(--white)",gap:12,flexShrink:0}},
+      !isMain&&h("button",{onClick:function(){go(nt);},style:{background:"none",border:"none",color:"var(--gold)",fontSize:24,padding:"0 4px",lineHeight:1}},"<"),
+      isMain&&h("svg",{width:30,height:30,viewBox:"0 0 30 30"},
+        h("rect",{width:30,height:30,rx:8,fill:"#0D0D0D"}),
+        h("text",{x:15,y:22,textAnchor:"middle",fontSize:18,fontWeight:800,fontFamily:"-apple-system,sans-serif",fill:"#B8962E"},"Q")
+      ),
+      h("span",{style:{flex:1,fontSize:17,fontWeight:700,color:"var(--tx)"}},TITLES[sc]||"Quanta"),
+      isMain&&h("span",{style:{fontSize:11,color:"var(--tx3)",fontWeight:600}},"MUR")
+    ),
+    h("div",{style:{flex:1,display:"flex",flexDirection:"column",overflow:"hidden"}},renderScreen()),
+    h("div",{style:{display:"flex",borderTop:"1px solid var(--bd)",background:"var(--white)",flexShrink:0,paddingBottom:"env(safe-area-inset-bottom)"}},
+      NAV.map(function(n){
+        var active=nt===n.id;
+        return h("button",{key:n.id,onClick:function(){go(n.id);},style:{flex:1,background:"none",border:"none",padding:"10px 0 12px",display:"flex",flexDirection:"column",alignItems:"center",gap:3,color:active?"var(--gold)":"var(--tx3)",borderRadius:0,borderTop:active?"2px solid var(--gold)":"2px solid transparent"}},
+          h("span",{style:{fontSize:11,fontWeight:active?700:500}},n.label)
+        );
+      })
+    )
+  );
+}
+
+ReactDOM.createRoot(document.getElementById("app")).render(h(App,null));
+</script>
+</body>
+</html>
